@@ -56,7 +56,8 @@ async function loadPermissions(role: string): Promise<string[]> {
     const { data: permsData } = await supabase
       .from('permissions').select('code').in('id', permIds);
     return (permsData || []).map((p: { code: string }) => p.code);
-  } catch {
+  } catch (error) {
+    console.error('Error loading permissions:', error);
     return [];
   }
 }

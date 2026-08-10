@@ -704,6 +704,39 @@ BEGIN
   END LOOP;
 END $$;
 
+-- Attach permissions to other system roles
+DO $$
+DECLARE
+  v_company_id uuid := '01fb4af2-e818-4882-9d5d-0acd765e0ad1';
+BEGIN
+  -- Admin permissions (all permissions)
+  INSERT INTO public.role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM public.roles r, public.permissions p
+  WHERE r.company_id = v_company_id AND r.name = 'Admin'
+  ON CONFLICT DO NOTHING;
+
+  -- Manager permissions
+  INSERT INTO public.role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM public.roles r, public.permissions p
+  WHERE r.company_id = v_company_id AND r.name = 'Manager'
+    AND p.code IN ('create_complaint','edit_complaint','assign_complaint','view_complaints','view_reports','view_finance','add_expense','manage_employees','view_dashboard','view_calendar','approve_expenses','export_data')
+  ON CONFLICT DO NOTHING;
+
+  -- Technician permissions
+  INSERT INTO public.role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM public.roles r, public.permissions p
+  WHERE r.company_id = v_company_id AND r.name = 'Technician'
+    AND p.code IN ('view_complaints','view_dashboard','view_calendar')
+  ON CONFLICT DO NOTHING;
+
+  -- Accountant permissions
+  INSERT INTO public.role_permissions (role_id, permission_id)
+  SELECT r.id, p.id FROM public.roles r, public.permissions p
+  WHERE r.company_id = v_company_id AND r.name = 'Accountant'
+    AND p.code IN ('view_finance','add_expense','view_reports','view_dashboard','export_data','approve_expenses')
+  ON CONFLICT DO NOTHING;
+END $$;
+
 -- Seed default settings & categories
 DO $$
 DECLARE
