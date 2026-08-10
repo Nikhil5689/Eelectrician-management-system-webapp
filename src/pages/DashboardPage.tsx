@@ -42,7 +42,7 @@ export function DashboardPage() {
 
   const companyId = user?.companyId || profile?.company_id;
   const userId = user?.profileId || profile?.id;
-  const isSuperAdmin = hasRole('Super Admin');
+  const isSuperAdmin = hasRole('Super Admin') || hasRole('Admin');
 
   const load = useCallback(async () => {
     if (!companyId) return;

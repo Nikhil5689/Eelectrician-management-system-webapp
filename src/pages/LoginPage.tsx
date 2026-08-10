@@ -94,12 +94,6 @@ export function LoginPage() {
               )}
             </button>
           </form>
-
-          <div className="mt-6 pt-6 border-t border-gray-100 text-center">
-            <p className="text-xs text-gray-400">
-              Admin login: admin@sairam.com / admin123
-            </p>
-          </div>
         </div>
       </div>
     </div>
