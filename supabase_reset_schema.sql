@@ -255,6 +255,7 @@ CREATE TABLE public.expenses (
   approved_at timestamptz,
   created_by uuid,
   created_by_name text,
+  expense_type text NOT NULL DEFAULT 'Miscellaneous',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );

@@ -250,35 +250,19 @@ function ExpenseModal({
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [notes, setNotes] = useState('');
-  const [expenseType, setExpenseType] = useState('Miscellaneous');
-  const [customType, setCustomType] = useState('');
 
   const handleSubmit = () => {
     const finalCategory = category === 'Other' ? customCategory : category;
     const amt = parseFloat(amount);
     if (!finalCategory) { toast.error('Please select or enter a category'); return; }
     if (!amt || amt <= 0) { toast.error('Please enter a valid amount'); return; }
-    onSubmit({ category_name: finalCategory, amount: amt, expense_date: date, expense_type: expenseType === 'Other' ? customType : expenseType, notes: notes || undefined });
-    setCategory(''); setCustomCategory(''); setAmount(''); setNotes(''); setExpenseType('Miscellaneous'); setCustomType('');
+    onSubmit({ category_name: finalCategory, amount: amt, expense_date: date, expense_type: finalCategory, notes: notes || undefined });
+    setCategory(''); setCustomCategory(''); setAmount(''); setNotes('');
   };
 
   return (
     <Modal open={open} onClose={onClose} title="Add Expense" size="md">
       <div className="space-y-3">
-        <div>
-          <label className="text-sm font-medium text-gray-700 mb-1.5 block">Expense Type</label>
-          <select
-            value={expenseType}
-            onChange={(e) => setExpenseType(e.target.value)}
-            className="w-full h-11 px-3.5 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            {EXPENSE_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-            <option value="Other">Other (type your own)</option>
-          </select>
-        </div>
-        {expenseType === 'Other' && (
-          <Input label="Custom Type" value={customType} onChange={(e) => setCustomType(e.target.value)} placeholder="Enter custom type" />
-        )}
         <div>
           <label className="text-sm font-medium text-gray-700 mb-1.5 block">Category</label>
           <select
