@@ -9,7 +9,7 @@
 -- ============================================================
 
 -- Ensure pgcrypto extension is enabled
-CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- Disable triggers during wipe
 SET session_replication_role = 'replica';
@@ -530,7 +530,7 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_hash = public.crypt(input_password, v_hash) THEN
+  IF v_hash = crypt(input_password, v_hash) THEN
     RETURN QUERY
     SELECT v_id, v_company_id, v_employee_id, v_email, v_full_name, v_role, v_is_active;
   END IF;
@@ -562,7 +562,7 @@ BEGIN
   )
   VALUES (
     p_company_id, p_employee_id, lower(p_email),
-    public.crypt(p_password, public.gen_salt('bf')),
+    crypt(p_password, gen_salt('bf')),
     p_full_name, p_role, true
   )
   RETURNING id INTO new_id;
@@ -593,7 +593,7 @@ BEGIN
     RETURN false;
   END IF;
 
-  RETURN stored_hash = public.crypt(input_password, stored_hash);
+  RETURN stored_hash = crypt(input_password, stored_hash);
 END;
 $$;
 
@@ -608,7 +608,7 @@ SET search_path = public, extensions
 AS $$
 BEGIN
   UPDATE public.user_credentials
-  SET password_hash = public.crypt(plain_password, public.gen_salt('bf')),
+  SET password_hash = crypt(plain_password, gen_salt('bf')),
       updated_at = now()
   WHERE id = cred_id;
 END;
@@ -636,7 +636,7 @@ BEGIN
   END IF;
 
   UPDATE public.user_credentials
-  SET password_hash = public.crypt(new_password, public.gen_salt('bf')),
+  SET password_hash = crypt(new_password, gen_salt('bf')),
       updated_at = now()
   WHERE id = cred_id;
 
@@ -737,12 +737,12 @@ INSERT INTO public.user_credentials (company_id, email, password_hash, full_name
 VALUES (
   '01fb4af2-e818-4882-9d5d-0acd765e0ad1', 
   'admin@sairam.com',
-  public.crypt('admin123', public.gen_salt('bf')), 
+  crypt('admin123', gen_salt('bf')), 
   'Super Admin', 
   'Super Admin', 
   true
 ) ON CONFLICT (company_id, email) DO UPDATE
-SET password_hash = public.crypt('admin123', public.gen_salt('bf'));
+SET password_hash = crypt('admin123', gen_salt('bf'));
 
 -- Seed Admin Employee + Credential (Nikesh)
 DO $$
@@ -768,12 +768,12 @@ BEGIN
     '01fb4af2-e818-4882-9d5d-0acd765e0ad1',
     v_emp_id,
     'nikesh@sairam.com',
-    public.crypt('nikesh123', public.gen_salt('bf')),
+    crypt('nikesh123', gen_salt('bf')),
     'Nikesh',
     'Admin',
     true
   ) ON CONFLICT (company_id, email) DO UPDATE
-  SET password_hash = public.crypt('nikesh123', public.gen_salt('bf')), employee_id = v_emp_id;
+  SET password_hash = crypt('nikesh123', gen_salt('bf')), employee_id = v_emp_id;
 END $$;
 
 -- Seed Technician Employee + Credential (Roshan)
@@ -800,12 +800,12 @@ BEGIN
     '01fb4af2-e818-4882-9d5d-0acd765e0ad1',
     v_emp_id,
     'roshan@sairam.com',
-    public.crypt('roshan123', public.gen_salt('bf')),
+    crypt('roshan123', gen_salt('bf')),
     'Roshan',
     'Technician',
     true
   ) ON CONFLICT (company_id, email) DO UPDATE
-  SET password_hash = public.crypt('roshan123', public.gen_salt('bf')), employee_id = v_emp_id;
+  SET password_hash = crypt('roshan123', gen_salt('bf')), employee_id = v_emp_id;
 END $$;
 
 -- Enable realtime for key tables
