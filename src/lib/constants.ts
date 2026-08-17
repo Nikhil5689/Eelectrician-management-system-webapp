@@ -48,13 +48,13 @@ export const PAYMENT_METHODS = ['Cash', 'UPI', 'Card', 'Bank Transfer', 'Cheque'
 export const PAYMENT_STATUSES = ['Received', 'Pending', 'Bounced'];
 
 export const STATUS_TRANSITIONS: Record<ComplaintStatus, ComplaintStatus[]> = {
-  'New': ['Assigned', 'Cancelled'],
-  'Assigned': ['Accepted', 'Work Started', 'Cancelled'],
-  'Accepted': ['Work Started', 'Cancelled'],
+  'New': ['Assigned', 'Accepted', 'Work Started', 'Completed', 'Cancelled'],
+  'Assigned': ['Accepted', 'Work Started', 'Completed', 'Cancelled'],
+  'Accepted': ['Work Started', 'Completed', 'Cancelled'],
   'Work Started': ['Completed', 'Cancelled'],
-  'Completed': ['Closed'],
-  'Closed': [],
-  'Cancelled': [],
+  'Completed': ['Closed', 'Work Started', 'Assigned'],
+  'Closed': ['Completed', 'Work Started', 'Assigned'],
+  'Cancelled': ['New', 'Assigned'],
 };
 
 export function canTransitionTo(from: ComplaintStatus, to: ComplaintStatus): boolean {

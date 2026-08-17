@@ -107,6 +107,18 @@ export async function createComplaint(data: {
     performed_by_name: data.created_by_name,
   });
 
+  if (data.assigned_to) {
+    await supabase.from('notifications').insert({
+      company_id: data.company_id,
+      user_id: data.assigned_to,
+      type: 'Task Assigned',
+      title: 'New Task Assigned',
+      message: `Task ${data.complaint_number} has been assigned to you. Category: ${data.issue_category}`,
+      entity_type: 'complaint',
+      entity_id: created.id,
+    });
+  }
+
   return created as Complaint;
 }
 
@@ -189,6 +201,24 @@ export async function bulkAssignComplaints(
     performed_by_name: performedByName,
   }));
   await supabase.from('complaint_timeline').insert(timelineEntries);
+
+  const { data: comps } = await supabase
+    .from('complaints')
+    .select('id, complaint_number, issue_category')
+    .in('id', complaintIds);
+
+  if (comps && comps.length > 0) {
+    const notificationEntries = comps.map((c) => ({
+      company_id: companyId,
+      user_id: assigneeId,
+      type: 'Task Assigned',
+      title: 'New Task Assigned (Bulk)',
+      message: `Task ${c.complaint_number} has been assigned to you. Category: ${c.issue_category}`,
+      entity_type: 'complaint',
+      entity_id: c.id,
+    }));
+    await supabase.from('notifications').insert(notificationEntries);
+  }
 }
 
 export async function bulkUpdateStatus(
@@ -198,9 +228,26 @@ export async function bulkUpdateStatus(
   performedBy: string,
   performedByName: string,
 ): Promise<void> {
+  const updates: Record<string, any> = {
+    status,
+    updated_at: new Date().toISOString()
+  };
+
+  const now = new Date().toISOString();
+  if (status === 'Accepted') updates.accepted_at = now;
+  if (status === 'Work Started') updates.started_at = now;
+  if (status === 'Completed') updates.completed_at = now;
+  if (status === 'Closed') updates.closed_at = now;
+  if (status === 'Cancelled') updates.cancelled_at = now;
+
+  if (['New', 'Assigned', 'Accepted', 'Work Started'].includes(status)) {
+    updates.completed_at = null;
+    updates.closed_at = null;
+  }
+
   const { error } = await supabase
     .from('complaints')
-    .update({ status })
+    .update(updates)
     .in('id', complaintIds);
   if (error) throw error;
 

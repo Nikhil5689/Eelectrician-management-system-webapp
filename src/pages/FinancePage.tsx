@@ -8,7 +8,7 @@ import { Input, Select, Textarea } from '@/components/ui/Input';
 import { SkeletonRow, SkeletonCard } from '@/components/ui/Skeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { supabase } from '@/lib/supabase';
-import { createExpense, getExpenseCategories, getPaymentsByMethod } from '@/lib/services';
+import { createExpense, getExpenseCategories, getPaymentsByMethod, createPayment, generateReceiptNumber } from '@/lib/services';
 import { formatCurrency, formatDate } from '@/lib/utils';
 import { EXPENSE_CATEGORIES, EXPENSE_TYPES, PAYMENT_METHODS } from '@/lib/constants';
 import type { Expense, ExpenseCategory, Payment } from '@/types/database';
@@ -22,6 +22,7 @@ export function FinancePage() {
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [showExpense, setShowExpense] = useState(false);
+  const [showIncome, setShowIncome] = useState(false);
   const [paymentFilter, setPaymentFilter] = useState<string>('');
   const [viewMode, setViewMode] = useState<'mine' | 'all'>('mine');
 
@@ -100,6 +101,29 @@ export function FinancePage() {
     }
   };
 
+  const handleAddIncome = async (data: { category: string; amount: number; method: string; notes?: string }) => {
+    if (!companyId || !userId) return;
+    try {
+      await createPayment({
+        company_id: companyId,
+        complaint_id: null,
+        customer_id: null,
+        receipt_number: generateReceiptNumber(),
+        amount: data.amount,
+        payment_method: data.method,
+        payment_status: 'Received',
+        notes: `Category: ${data.category}${data.notes ? ' — ' + data.notes : ''}`,
+        collected_by: userId,
+        collected_by_name: user?.fullName || profile?.full_name || null,
+      });
+      toast.success('Income recorded');
+      setShowIncome(false);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to record income');
+    }
+  };
+
   return (
     <div className="p-4 space-y-4">
       <div className="flex items-center justify-between">
@@ -107,9 +131,16 @@ export function FinancePage() {
           <h1 className="text-xl font-bold text-gray-900">Finance</h1>
           <p className="text-sm text-gray-500">{viewMode === 'mine' ? 'Your income & expenses' : 'All team income & expenses'}</p>
         </div>
-        {hasPermission('add_expense') && (
-          <Button size="sm" onClick={() => setShowExpense(true)}><Plus className="w-4 h-4" /> Expense</Button>
-        )}
+        <div className="flex gap-2">
+          {hasPermission('add_payment') && (
+            <Button size="sm" onClick={() => setShowIncome(true)} className="bg-green-600 hover:bg-green-700 text-white">
+              <Plus className="w-4 h-4" /> Income
+            </Button>
+          )}
+          {hasPermission('add_expense') && (
+            <Button size="sm" onClick={() => setShowExpense(true)}><Plus className="w-4 h-4" /> Expense</Button>
+          )}
+        </div>
       </div>
 
       {/* View mode toggle */}
@@ -232,6 +263,7 @@ export function FinancePage() {
       </Card>
 
       <ExpenseModal open={showExpense} onClose={() => setShowExpense(false)} categories={categories} onSubmit={handleAddExpense} />
+      <IncomeModal open={showIncome} onClose={() => setShowIncome(false)} onSubmit={handleAddIncome} />
     </div>
   );
 }
@@ -286,6 +318,61 @@ function ExpenseModal({
         </div>
         <Textarea label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" rows={2} />
         <Button className="w-full" onClick={handleSubmit}>Save Expense</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function IncomeModal({
+  open, onClose, onSubmit,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (data: { category: string; amount: number; method: string; notes?: string }) => void;
+}) {
+  const { toast } = useToast();
+  const [category, setCategory] = useState('Sales');
+  const [amount, setAmount] = useState('');
+  const [method, setMethod] = useState('Cash');
+  const [notes, setNotes] = useState('');
+
+  const handleSubmit = () => {
+    const amt = parseFloat(amount);
+    if (!amt || amt <= 0) { toast.error('Please enter a valid amount'); return; }
+    onSubmit({ category, amount: amt, method, notes: notes || undefined });
+    setAmount(''); setNotes('');
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="Add Income" size="sm">
+      <div className="space-y-3">
+        <div>
+          <label className="text-sm font-medium text-gray-700 mb-1.5 block">Income Category</label>
+          <div className="grid grid-cols-3 gap-2">
+            {['Sales', 'Repairing', 'Services'].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={'h-10 rounded-xl text-xs font-semibold border transition-all ' + (category === cat ? 'bg-green-600 text-white border-green-600 shadow-sm' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50')}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Input label="Amount" type="number" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
+        
+        <Select label="Payment Method" value={method} onChange={(e) => setMethod(e.target.value)}>
+          {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+        </Select>
+
+        <Textarea label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Optional notes" rows={2} />
+        
+        <Button className="w-full bg-green-600 hover:bg-green-700 text-white" onClick={handleSubmit}>
+          Done
+        </Button>
       </div>
     </Modal>
   );

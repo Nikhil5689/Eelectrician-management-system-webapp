@@ -32,6 +32,8 @@ export function ComplaintDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [showStatusModal, setShowStatusModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [assigneeMobile, setAssigneeMobile] = useState('');
+  const [reviewLinks, setReviewLinks] = useState({ link1: '', link2: '' });
 
   const companyId = user?.companyId || profile?.company_id;
   const userId = user?.profileId || profile?.id;
@@ -62,6 +64,30 @@ export function ComplaintDetailsPage() {
       ]);
       setPayments(p.data as Payment[]);
       setTimeline(t);
+
+      // Fetch assignee mobile number
+      if (comp.assigned_to) {
+        const { data: emp } = await supabase
+          .from('employees')
+          .select('mobile_number')
+          .eq('company_id', companyId)
+          .or(`user_id.eq.${comp.assigned_to},id.eq.${comp.assigned_to}`)
+          .maybeSingle();
+        setAssigneeMobile(emp?.mobile_number || '');
+      } else {
+        setAssigneeMobile('');
+      }
+
+      // Fetch review links
+      const { data: settingData } = await supabase
+        .from('settings')
+        .select('value')
+        .eq('company_id', companyId)
+        .eq('key', 'review_links')
+        .maybeSingle();
+      if (settingData?.value) {
+        setReviewLinks(settingData.value as { link1: string; link2: string });
+      }
     } catch {
       // silent
     } finally {
@@ -102,18 +128,13 @@ export function ComplaintDetailsPage() {
     }
 
     if (newStatus === 'Completed') {
-      const finalLabour = labourAmount ?? complaint.labour_amount ?? 0;
-      const finalMaterial = materialAmount ?? complaint.material_amount ?? 0;
-      if (finalLabour <= 0) { toast.error('Labour amount is required to complete'); return; }
-      if (finalMaterial <= 0) { toast.error('Material amount is required to complete'); return; }
-      if (payments.length === 0) { toast.error('Payment is required to complete'); setShowStatusModal(false); setShowPaymentModal(true); return; }
+      if (payments.length === 0) {
+        toast.info('Completed work saved. Consider adding a payment if applicable.');
+      }
     }
 
     if (newStatus === 'Closed' && payments.length === 0) {
-      toast.error('Cannot close without payment');
-      setShowStatusModal(false);
-      setShowPaymentModal(true);
-      return;
+      toast.info('Closed work saved. Consider adding a payment if applicable.');
     }
 
     try {
@@ -123,11 +144,17 @@ export function ComplaintDetailsPage() {
       if (newStatus === 'Completed') {
         updates.completed_at = new Date().toISOString();
         if (workDone) updates.work_done = workDone;
-        if (labourAmount !== undefined) updates.labour_amount = labourAmount;
-        if (materialAmount !== undefined) updates.material_amount = materialAmount;
+        updates.labour_amount = labourAmount !== undefined ? labourAmount : (complaint.labour_amount || 0);
+        updates.material_amount = materialAmount !== undefined ? materialAmount : (complaint.material_amount || 0);
       }
       if (newStatus === 'Closed') updates.closed_at = new Date().toISOString();
       if (newStatus === 'Cancelled') updates.cancelled_at = new Date().toISOString();
+
+      // Clear completed/closed timestamps if re-opened
+      if (['New', 'Assigned', 'Accepted', 'Work Started'].includes(newStatus)) {
+        updates.completed_at = null;
+        updates.closed_at = null;
+      }
 
       await supabase.from('complaints').update({ ...updates, status: newStatus, updated_at: new Date().toISOString() }).eq('id', complaint.id);
 
@@ -147,6 +174,42 @@ export function ComplaintDetailsPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to update status');
     }
+  };
+
+  const handleNotifyAssigneeWhatsApp = () => {
+    if (!complaint || !assigneeMobile) {
+      toast.error('Technician phone number is not available.');
+      return;
+    }
+    const message = `Hi ${complaint.assigned_to_name},\n\nYou have been assigned a new task:\nTask ID: ${complaint.complaint_number}\nCategory: ${complaint.issue_category}\nDate: ${formatDate(complaint.preferred_date)}\nPriority: ${complaint.priority}\n\nPlease check the app for full details.`;
+    const url = `https://wa.me/${assigneeMobile.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
+  };
+
+  const handleSendReminderWhatsApp = () => {
+    if (!complaint || !assigneeMobile) {
+      toast.error('Technician phone number is not available.');
+      return;
+    }
+    const message = `Hi ${complaint.assigned_to_name},\n\nThis is a friendly reminder to complete the task:\nTask ID: ${complaint.complaint_number}\nCategory: ${complaint.issue_category}\nScheduled Date: ${formatDate(complaint.preferred_date)}\nPriority: ${complaint.priority}\n\nPlease ensure the work is completed on time.`;
+    const url = `https://wa.me/${assigneeMobile.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
+  };
+  const handleSendReviewRequestWhatsApp = () => {
+    if (!complaint || !customer) return;
+    const phoneNum = customer.whatsapp_number || customer.phone;
+    if (!phoneNum) {
+      toast.error('Customer phone number is not available.');
+      return;
+    }
+    
+    const link1 = reviewLinks.link1 || 'https://google.com';
+    const link2 = reviewLinks.link2;
+    const linksText = link2 ? `${link1} and ${link2}` : link1;
+    
+    const message = `Hi, your work has been done. Thanks for choosing us. Please share with us a positive review: ${linksText}`;
+    const url = `https://wa.me/${phoneNum.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+    window.open(url, '_blank');
   };
 
   return (
@@ -187,6 +250,18 @@ export function ComplaintDetailsPage() {
               </div>
             </div>
           )}
+          {['Completed', 'Closed'].includes(complaint.status) && customer && (
+            <div className="mt-4 pt-3 border-t border-gray-100 flex flex-col gap-2">
+              <p className="text-xs text-gray-500 font-medium">Customer Review Request</p>
+              <button
+                onClick={handleSendReviewRequestWhatsApp}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-semibold bg-green-600 hover:bg-green-700 text-white shadow-sm transition-all"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Request Review via WhatsApp
+              </button>
+            </div>
+          )}
         </CardBody>
       </Card>
 
@@ -218,7 +293,33 @@ export function ComplaintDetailsPage() {
 
       <div className="grid grid-cols-2 gap-3">
         <Card><CardBody className="p-3"><div className="flex items-center gap-1.5 text-gray-500 mb-1"><Calendar className="w-4 h-4" /><span className="text-xs">Date</span></div><p className="text-sm font-medium text-gray-900">{formatDate(complaint.preferred_date)}</p>{complaint.preferred_time && <p className="text-xs text-gray-500">{complaint.preferred_time}</p>}</CardBody></Card>
-        {complaint.assigned_to_name && <Card><CardBody className="p-3"><div className="flex items-center gap-1.5 text-gray-500 mb-1"><Wrench className="w-4 h-4" /><span className="text-xs">Assigned To</span></div><p className="text-sm font-medium text-gray-900">{complaint.assigned_to_name}</p></CardBody></Card>}
+        {complaint.assigned_to_name && (
+          <Card>
+            <CardBody className="p-3">
+              <div className="flex items-center gap-1.5 text-gray-500 mb-1">
+                <Wrench className="w-4 h-4" />
+                <span className="text-xs">Assigned To</span>
+              </div>
+              <p className="text-sm font-medium text-gray-900">{complaint.assigned_to_name}</p>
+              {assigneeMobile && (
+                <div className="flex flex-col gap-1 mt-2">
+                  <button
+                    onClick={handleNotifyAssigneeWhatsApp}
+                    className="flex items-center gap-1 text-xs text-green-600 hover:text-green-700 font-semibold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> Notify WhatsApp
+                  </button>
+                  <button
+                    onClick={handleSendReminderWhatsApp}
+                    className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 font-semibold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> Send Reminder
+                  </button>
+                </div>
+              )}
+            </CardBody>
+          </Card>
+        )}
         {complaint.created_by_name && <Card><CardBody className="p-3"><div className="flex items-center gap-1.5 text-gray-500 mb-1"><User className="w-4 h-4" /><span className="text-xs">Created By</span></div><p className="text-sm font-medium text-gray-900">{complaint.created_by_name}</p></CardBody></Card>}
       </div>
 
@@ -338,8 +439,6 @@ function StatusUpdateModal({
                 if (s === 'Completed') {
                   const lAmt = parseFloat(labour) || 0;
                   const mAmt = parseFloat(material) || 0;
-                  if (lAmt <= 0) { toast.error('Labour amount is required'); return; }
-                  if (mAmt <= 0) { toast.error('Material amount is required'); return; }
                   onSelect(s, workDone || undefined, lAmt, mAmt);
                 } else {
                   onSelect(s);
@@ -356,12 +455,12 @@ function StatusUpdateModal({
           <>
             <Textarea label="Work Done" value={workDone} onChange={(e) => setWorkDone(e.target.value)} placeholder="Describe work completed" rows={3} />
             <div className="p-3 bg-amber-50 rounded-xl space-y-3">
-              <p className="text-xs font-medium text-amber-800">Completion Requirements</p>
+              <p className="text-xs font-medium text-amber-800">Completion Requirements (optional)</p>
               <div className="grid grid-cols-2 gap-3">
-                <Input label="Labour Amount" type="number" required value={labour} onChange={(e) => setLabour(e.target.value)} placeholder="0.00" />
-                <Input label="Material Amount" type="number" required value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="0.00" />
+                <Input label="Labour Amount" type="number" value={labour} onChange={(e) => setLabour(e.target.value)} placeholder="0.00 (optional)" />
+                <Input label="Material Amount" type="number" value={material} onChange={(e) => setMaterial(e.target.value)} placeholder="0.00 (optional)" />
               </div>
-              <p className="text-xs text-amber-700">Payment must also be added before completing.</p>
+              <p className="text-xs text-amber-700">If no payment is recorded, amounts will default to 0.</p>
             </div>
           </>
         )}

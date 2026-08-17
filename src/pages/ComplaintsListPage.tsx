@@ -31,7 +31,7 @@ export function ComplaintsListPage() {
   const [assignTarget, setAssignTarget] = useState('');
   const [assignTargetName, setAssignTargetName] = useState('');
   const [statusTarget, setStatusTarget] = useState<ComplaintStatus>('Assigned');
-  const [employees, setEmployees] = useState<{ id: string; name: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; name: string; mobile?: string }[]>([]);
 
   const companyId = user?.companyId || profile?.company_id;
   const isTechnician = hasRole('Technician') && !hasRole('Manager') && !hasRole('Admin') && !hasRole('Super Admin');
@@ -78,8 +78,12 @@ export function ComplaintsListPage() {
 
   useEffect(() => {
     if (bulkMode && employees.length === 0 && companyId) {
-      supabase.from('employees').select('id,user_id,full_name').eq('company_id', companyId).eq('status', 'Active').then(({ data }) => {
-        setEmployees((data || []).map((e: { id: string; user_id: string; full_name: string }) => ({ id: e.user_id || e.id, name: e.full_name })));
+      supabase.from('employees').select('id,user_id,full_name,mobile_number').eq('company_id', companyId).eq('status', 'Active').then(({ data }) => {
+        setEmployees((data || []).map((e: { id: string; user_id: string; full_name: string; mobile_number: string }) => ({
+          id: e.user_id || e.id,
+          name: e.full_name,
+          mobile: e.mobile_number || undefined
+        })));
       });
     }
   }, [bulkMode, companyId, employees.length]);
@@ -120,6 +124,14 @@ export function ComplaintsListPage() {
     try {
       await bulkAssignComplaints(companyId, Array.from(selected), assignTarget, assignTargetName, user.profileId, user.fullName);
       toast.success(`Assigned ${selected.size} complaints to ${assignTargetName}`);
+      
+      const emp = employees.find((e) => e.id === assignTarget);
+      if (emp && emp.mobile) {
+        const message = `Hi ${assignTargetName},\n\nYou have been assigned ${selected.size} new tasks. Please check the app for details.`;
+        const url = `https://wa.me/${emp.mobile.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+        window.open(url, '_blank');
+      }
+
       setBulkModal(null);
       setSelected(new Set());
       setBulkMode(false);

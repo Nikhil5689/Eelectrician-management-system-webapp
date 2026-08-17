@@ -134,6 +134,13 @@ export function NewComplaintPage() {
       });
 
       toast.success('Complaint ' + complaint.complaint_number + ' created');
+      
+      if (assignedEmp && assignedEmp.mobile_number) {
+        const message = `Hi ${assignedEmp.full_name},\n\nYou have been assigned a new task:\nTask ID: ${complaint.complaint_number}\nCategory: ${complaint.issue_category}\nDate: ${preferredDate}\n\nPlease check the app.`;
+        const url = `https://wa.me/${assignedEmp.mobile_number.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+        window.open(url, '_blank');
+      }
+
       navigate('/complaints/' + complaint.id);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create complaint');
